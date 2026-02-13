@@ -1,0 +1,52 @@
+version: "3.9"
+
+networks:
+  proxy-net:
+    external: true
+
+services:
+  metabase:
+    image: metabase/metabase:latest
+    container_name: metabase
+    env_file:
+      - ./.env
+    expose:
+      - "3000"
+    networks:
+      - proxy-net
+    depends_on:
+      - metabase-db
+    volumes:
+      - metabase-data:/metabase-data
+    labels:
+      - "traefik.enable=true"
+
+      # HTTPS router
+      - "traefik.http.routers.metabase.rule=Host(`dash.gravvisoft.com`)"
+      - "traefik.http.routers.metabase.entrypoints=websecure"
+      - "traefik.http.routers.metabase.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.metabase.service=metabase-svc"
+      - "traefik.http.services.metabase-svc.loadbalancer.server.port=3000"
+
+      # HTTP router -> redirect to HTTPS
+      - "traefik.http.routers.metabase-web.rule=Host(`dash.gravvisoft.com`)"
+      - "traefik.http.routers.metabase-web.entrypoints=web"
+      - "traefik.http.routers.metabase-web.middlewares=redirect-to-https"
+
+      # redirect middleware
+      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
+
+  # Metabase application database (NOT your analytics DB)
+  metabase-db:
+    image: postgres:16
+    container_name: metabase-db
+    env_file:
+      - ./.env
+    networks:
+      - proxy-net
+    volumes:
+      - metabase-db-data:/var/lib/postgresql/data
+
+volumes:
+  metabase-data:
+  metabase-db-data:
